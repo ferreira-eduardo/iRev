@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Imdb_data_LightGCN_360978d1",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/LightGCN.db",
+  "sampler": "tpe",
+  "best_value": 0.054989,
+  "best_val_ndcg": 0.054989,
+  "best_val_mse": null,
+  "best_params": {
+    "lgcn_layers": 2,
+    "lgcn_decay": 1e-05,
+    "lr": 0.001,
+    "batch_size": 2048
+  },
+  "emb_opt": "default",
+  "num_epochs": 1000,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 10,
+  "data": "38d9dcbb"
+}

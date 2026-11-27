@@ -1,0 +1,20 @@
+{
+  "study_name": "Tune_Imdb_data_TARMF_56895528",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/TARMF.db",
+  "sampler": "grid",
+  "best_value": 0.008537,
+  "best_val_ndcg": 0.008537,
+  "best_val_mse": 4.46498,
+  "best_params": {
+    "word_dim": 300,
+    "id_emb_size": 64
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 3,
+  "data": "38d9dcbb",
+  "head": "5366f7bb"
+}

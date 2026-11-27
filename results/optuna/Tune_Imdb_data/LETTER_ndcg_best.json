@@ -1,0 +1,22 @@
+{
+  "study_name": "Tune_Imdb_data_LETTER_9c124be3",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/LETTER.db",
+  "sampler": "tpe",
+  "best_value": 0.007511,
+  "best_val_ndcg": 0.007511,
+  "best_val_mse": 4.281039,
+  "best_params": {
+    "letter_hidden_dim": 32,
+    "drop_out": 0.3,
+    "letter_edge_ratio": 1,
+    "lr": 0.001,
+    "batch_size": 256
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 30,
+  "data": "85f905b8"
+}

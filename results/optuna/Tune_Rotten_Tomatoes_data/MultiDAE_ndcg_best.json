@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Rotten_Tomatoes_data_MultiDAE_33c8526b",
+  "storage": "sqlite:///optuna_studies/Tune_Rotten_Tomatoes_data/MultiDAE.db",
+  "sampler": "grid",
+  "best_value": 0.012115,
+  "best_val_ndcg": 0.012115,
+  "best_val_mse": null,
+  "best_params": {
+    "dae_lam": 0.001,
+    "dae_dropout": 0.3,
+    "lr": 0.001,
+    "batch_size": 500
+  },
+  "emb_opt": "default",
+  "num_epochs": 200,
+  "patience": 200,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 6,
+  "data": "0d299b85"
+}

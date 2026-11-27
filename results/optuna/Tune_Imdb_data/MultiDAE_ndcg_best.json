@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Imdb_data_MultiDAE_f4839371",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/MultiDAE.db",
+  "sampler": "grid",
+  "best_value": 0.061589,
+  "best_val_ndcg": 0.061589,
+  "best_val_mse": null,
+  "best_params": {
+    "dae_lam": 0.001,
+    "dae_dropout": 0.5,
+    "lr": 0.001,
+    "batch_size": 500
+  },
+  "emb_opt": "default",
+  "num_epochs": 200,
+  "patience": 200,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 6,
+  "data": "38d9dcbb"
+}

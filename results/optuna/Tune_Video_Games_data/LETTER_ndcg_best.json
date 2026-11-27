@@ -1,0 +1,22 @@
+{
+  "study_name": "Tune_Video_Games_data_LETTER_23f005e4",
+  "storage": "sqlite:///optuna_studies/Tune_Video_Games_data/LETTER.db",
+  "sampler": "tpe",
+  "best_value": 0.000724,
+  "best_val_ndcg": 0.000724,
+  "best_val_mse": 1.531911,
+  "best_params": {
+    "letter_hidden_dim": 64,
+    "drop_out": 0.3,
+    "letter_edge_ratio": 20,
+    "lr": 1e-05,
+    "batch_size": 256
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 30,
+  "data": "9f58b2bf"
+}

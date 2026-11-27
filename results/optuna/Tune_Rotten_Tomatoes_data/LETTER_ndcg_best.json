@@ -1,0 +1,22 @@
+{
+  "study_name": "Tune_Rotten_Tomatoes_data_LETTER_3b8aebea",
+  "storage": "sqlite:///optuna_studies/Tune_Rotten_Tomatoes_data/LETTER.db",
+  "sampler": "tpe",
+  "best_value": 0.000179,
+  "best_val_ndcg": 0.000179,
+  "best_val_mse": 0.518696,
+  "best_params": {
+    "letter_hidden_dim": 64,
+    "drop_out": 0.3,
+    "letter_edge_ratio": 1,
+    "lr": 0.0005,
+    "batch_size": 256
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 30,
+  "data": "f87a06da"
+}

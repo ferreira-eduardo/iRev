@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Amazon_data_MultiDAE_aee969f3",
+  "storage": "sqlite:///optuna_studies/Tune_Amazon_data/MultiDAE.db",
+  "sampler": "grid",
+  "best_value": 0.024851,
+  "best_val_ndcg": 0.024851,
+  "best_val_mse": null,
+  "best_params": {
+    "dae_lam": 0.001,
+    "dae_dropout": 0.5,
+    "lr": 0.001,
+    "batch_size": 500
+  },
+  "emb_opt": "default",
+  "num_epochs": 200,
+  "patience": 200,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 6,
+  "data": "9920fb36"
+}

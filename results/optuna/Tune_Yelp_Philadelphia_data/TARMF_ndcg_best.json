@@ -1,0 +1,20 @@
+{
+  "study_name": "Tune_Yelp_Philadelphia_data_TARMF_412f6b22",
+  "storage": "sqlite:///optuna_studies/Tune_Yelp_Philadelphia_data/TARMF.db",
+  "sampler": "grid",
+  "best_value": 0.000529,
+  "best_val_ndcg": 0.000529,
+  "best_val_mse": 1.363008,
+  "best_params": {
+    "word_dim": 300,
+    "id_emb_size": 64
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 3,
+  "data": "9d83077e",
+  "head": "5366f7bb"
+}

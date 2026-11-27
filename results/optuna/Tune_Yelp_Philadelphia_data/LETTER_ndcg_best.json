@@ -1,0 +1,22 @@
+{
+  "study_name": "Tune_Yelp_Philadelphia_data_LETTER_3daa3e6e",
+  "storage": "sqlite:///optuna_studies/Tune_Yelp_Philadelphia_data/LETTER.db",
+  "sampler": "tpe",
+  "best_value": 0.000272,
+  "best_val_ndcg": 0.000272,
+  "best_val_mse": 1.330087,
+  "best_params": {
+    "letter_hidden_dim": 64,
+    "drop_out": 0.3,
+    "letter_edge_ratio": 1,
+    "lr": 0.0005,
+    "batch_size": 256
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 30,
+  "data": "53a918cc"
+}

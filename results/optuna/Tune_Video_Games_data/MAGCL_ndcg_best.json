@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Video_Games_data_MAGCL_504474da",
+  "storage": "sqlite:///optuna_studies/Tune_Video_Games_data/MAGCL.db",
+  "sampler": "tpe",
+  "best_value": 0.039175,
+  "best_val_ndcg": 0.039175,
+  "best_val_mse": null,
+  "best_params": {
+    "lr": 0.005,
+    "magcl_decay": 0.001,
+    "magcl_ssl_weight": 0.01,
+    "batch_size": 2048
+  },
+  "emb_opt": "default",
+  "num_epochs": 1000,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 7,
+  "data": "43ccd573"
+}

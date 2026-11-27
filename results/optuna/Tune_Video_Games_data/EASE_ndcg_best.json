@@ -1,0 +1,18 @@
+{
+  "study_name": "Tune_Video_Games_data_EASE_50abe068",
+  "storage": "sqlite:///optuna_studies/Tune_Video_Games_data/EASE.db",
+  "sampler": "grid",
+  "best_value": 0.042989,
+  "best_val_ndcg": 0.042989,
+  "best_val_mse": null,
+  "best_params": {
+    "ease_reg": 250
+  },
+  "emb_opt": "default",
+  "num_epochs": 1,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 9,
+  "data": "46fcf28e"
+}

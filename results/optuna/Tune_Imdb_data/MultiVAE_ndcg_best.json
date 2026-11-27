@@ -1,0 +1,22 @@
+{
+  "study_name": "Tune_Imdb_data_MultiVAE_297a693f",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/MultiVAE.db",
+  "sampler": "tpe",
+  "best_value": 0.063862,
+  "best_val_ndcg": 0.063862,
+  "best_val_mse": null,
+  "best_params": {
+    "vae_anneal_cap": 0.2,
+    "vae_total_anneal_steps": 2000,
+    "vae_dropout": 0.5,
+    "lr": 0.001,
+    "batch_size": 500
+  },
+  "emb_opt": "default",
+  "num_epochs": 200,
+  "patience": 200,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 10,
+  "data": "38d9dcbb"
+}

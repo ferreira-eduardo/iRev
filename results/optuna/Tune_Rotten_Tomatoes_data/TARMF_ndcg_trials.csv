@@ -1,0 +1,5 @@
+number,value,datetime_start,datetime_complete,duration,params_id_emb_size,params_word_dim,user_attrs_mse,user_attrs_ndcg,system_attrs_grid_id,system_attrs_search_space,state
+0,0.00016,2026-11-21 01:12:04.506728,2026-11-21 01:20:49.598102,0 days 00:08:45.091374,64,300,0.439336,0.00016,0,"{'id_emb_size': [64, 128, 256], 'word_dim': [300]}",COMPLETE
+1,0.0,2026-11-21 01:12:04.514029,2026-11-21 01:20:27.582584,0 days 00:08:23.068555,128,300,0.451901,0.0,1,"{'id_emb_size': [64, 128, 256], 'word_dim': [300]}",COMPLETE
+2,0.000247,2026-11-21 01:20:27.600537,2026-11-21 01:28:13.634259,0 days 00:07:46.033722,256,300,0.435709,0.000247,2,"{'id_emb_size': [64, 128, 256], 'word_dim': [300]}",COMPLETE
+3,0.000247,2026-11-21 01:20:49.616117,2026-11-21 01:28:46.526438,0 days 00:07:56.910321,256,300,0.435709,0.000247,2,"{'id_emb_size': [64, 128, 256], 'word_dim': [300]}",COMPLETE

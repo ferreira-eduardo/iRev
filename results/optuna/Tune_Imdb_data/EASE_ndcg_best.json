@@ -1,0 +1,18 @@
+{
+  "study_name": "Tune_Imdb_data_EASE_dbe14a5c",
+  "storage": "sqlite:///optuna_studies/Tune_Imdb_data/EASE.db",
+  "sampler": "grid",
+  "best_value": 0.066432,
+  "best_val_ndcg": 0.066432,
+  "best_val_mse": null,
+  "best_params": {
+    "ease_reg": 50
+  },
+  "emb_opt": "default",
+  "num_epochs": 1,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 9,
+  "data": "38d9dcbb"
+}

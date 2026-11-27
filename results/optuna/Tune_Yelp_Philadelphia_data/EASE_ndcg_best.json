@@ -1,0 +1,18 @@
+{
+  "study_name": "Tune_Yelp_Philadelphia_data_EASE_b08182d9",
+  "storage": "sqlite:///optuna_studies/Tune_Yelp_Philadelphia_data/EASE.db",
+  "sampler": "grid",
+  "best_value": 0.027053,
+  "best_val_ndcg": 0.027053,
+  "best_val_mse": null,
+  "best_params": {
+    "ease_reg": 500
+  },
+  "emb_opt": "default",
+  "num_epochs": 1,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 9,
+  "data": "9d83077e"
+}

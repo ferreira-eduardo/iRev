@@ -1,0 +1,20 @@
+{
+  "study_name": "Tune_Video_Games_data_TARMF_f7551878",
+  "storage": "sqlite:///optuna_studies/Tune_Video_Games_data/TARMF.db",
+  "sampler": "grid",
+  "best_value": 0.004026,
+  "best_val_ndcg": 0.004026,
+  "best_val_mse": 1.112315,
+  "best_params": {
+    "word_dim": 300,
+    "id_emb_size": 128
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 3,
+  "data": "46fcf28e",
+  "head": "5366f7bb"
+}

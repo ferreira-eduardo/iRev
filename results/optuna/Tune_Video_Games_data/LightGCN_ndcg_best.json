@@ -1,0 +1,21 @@
+{
+  "study_name": "Tune_Video_Games_data_LightGCN_fc4b06e4",
+  "storage": "sqlite:///optuna_studies/Tune_Video_Games_data/LightGCN.db",
+  "sampler": "tpe",
+  "best_value": 0.037643,
+  "best_val_ndcg": 0.037643,
+  "best_val_mse": null,
+  "best_params": {
+    "lgcn_layers": 3,
+    "lgcn_decay": 0.001,
+    "lr": 0.005,
+    "batch_size": 2048
+  },
+  "emb_opt": "default",
+  "num_epochs": 1000,
+  "patience": 5,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 10,
+  "data": "46fcf28e"
+}

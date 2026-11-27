@@ -1,0 +1,20 @@
+{
+  "study_name": "Tune_Amazon_data_TARMF_1284f125",
+  "storage": "sqlite:///optuna_studies/Tune_Amazon_data/TARMF.db",
+  "sampler": "grid",
+  "best_value": 0.00151,
+  "best_val_ndcg": 0.00151,
+  "best_val_mse": 1.107352,
+  "best_params": {
+    "word_dim": 300,
+    "id_emb_size": 256
+  },
+  "emb_opt": "default",
+  "num_epochs": 10,
+  "patience": 3,
+  "seeds": "[23]",
+  "selection": "ndcg",
+  "n_trials": 3,
+  "data": "9920fb36",
+  "head": "5366f7bb"
+}
