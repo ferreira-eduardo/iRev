@@ -15,14 +15,14 @@ import numpy as np
 
 from build_fixed_split import read_split
 from complement_folds import REPO_ROOT, remap_ids, save_letter_files
-from splits_location import splits_dir as default_splits_dir
+from splits_location import data_dir, splits_dir as default_splits_dir
 
 EMB_DIR = os.path.join(REPO_ROOT, "embeddings_reviews")
 
 if __name__ == "__main__":
     dataset_name = sys.argv[1] if len(sys.argv) > 1 else "all_beauty"
     splits_dir = default_splits_dir(dataset_name)
-    fold_folder = os.path.join(REPO_ROOT, "dataset", f"{dataset_name}_data", "fold_0")
+    fold_folder = data_dir(dataset_name)
     train_path = os.path.join(fold_folder, "train")
 
     splits = {}

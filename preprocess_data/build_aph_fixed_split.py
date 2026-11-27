@@ -25,7 +25,7 @@ import pandas as pd
 from build_fixed_split import read_split
 from complement_folds import REPO_ROOT, remap_ids
 from extract_aph_aspects import quadruples_path
-from splits_location import splits_dir as default_splits_dir
+from splits_location import data_dir, splits_dir as default_splits_dir
 
 MAX_EDGES = int(os.environ.get("APH_MAX_EDGES", 64))
 SENTIMENT_ID = {-1: 0, 0: 1, 1: 2}
@@ -44,7 +44,7 @@ def edge_table(edges, center_col, other_col, n):
 if __name__ == "__main__":
     dataset_name = sys.argv[1] if len(sys.argv) > 1 else "all_beauty"
     splits_dir = default_splits_dir(dataset_name)
-    fold_folder = os.path.join(REPO_ROOT, "dataset", f"{dataset_name}_data", "fold_0")
+    fold_folder = data_dir(dataset_name)
     train_path = os.path.join(fold_folder, "train")
 
     train = read_split(splits_dir, "train").drop(columns="review_emb")

@@ -16,6 +16,9 @@ from .man import MAN
 from .letter import LETTER
 from .kann import KANN
 from .light_gcn import LightGCN
+from .multi_vae import MultiVAE
+from .multi_dae import MultiDAE
+from .ease import EASE
 from .aph import APH
 from .magcl import MAGCL
 from .rlmrec import RLMRec
@@ -61,6 +64,9 @@ __all__ = [
     "LETTER",
     "KANN",
     "LightGCN",
+    "MultiVAE",
+    "MultiDAE",
+    "EASE",
     "APH",
     "MAGCL",
     "RLMRec",

@@ -17,13 +17,15 @@ import pandas as pd
 import torch
 from sentence_transformers import SentenceTransformer
 
+from splits_location import data_dir
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 MODEL_NAME = "intfloat/e5-base-v2"
 
 if __name__ == "__main__":
     dataset_name = sys.argv[1] if len(sys.argv) > 1 else "all_beauty"
-    folder = os.path.join(REPO_ROOT, "dataset", f"{dataset_name}_data")
+    folder = data_dir(dataset_name)
     train_path = os.path.join(folder, "train")
     model = SentenceTransformer(MODEL_NAME, device="cuda" if torch.cuda.is_available() else "cpu")
 

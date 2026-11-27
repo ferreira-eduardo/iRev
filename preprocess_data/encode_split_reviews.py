@@ -17,11 +17,9 @@ import torch
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
-GHC2F_ROOT = os.environ.get("GHC2F_ROOT", "/home/eduardo/PycharmProjects/ghc2f")
 OUT_DIR = os.path.join(REPO_ROOT, "embeddings_reviews")
 
-sys.path.append(GHC2F_ROOT)
-from model_new_review_aware.text_encoder import TextEncoder  # noqa: E402
+from text_encoder import TextEncoder  # noqa: E402  (ghc2f's, vendored)
 from splits_location import splits_dir as default_splits_dir  # noqa: E402
 
 if __name__ == "__main__":

@@ -7,6 +7,11 @@ from .config import (
     All_Beauty_data_Config,
     Musical_Instruments_data_Config,
     TripAdvisor_data_Config,
+    Tune_Imdb_data_Config,
+    Tune_Amazon_data_Config,
+    Tune_Rotten_Tomatoes_data_Config,
+    Tune_Video_Games_data_Config,
+    Tune_Yelp_Philadelphia_data_Config,
 )
 
 
@@ -19,4 +24,9 @@ __all__ = [
     "All_Beauty_data_Config",
     "Musical_Instruments_data_Config",
     "TripAdvisor_data_Config",
+    "Tune_Imdb_data_Config",
+    "Tune_Amazon_data_Config",
+    "Tune_Rotten_Tomatoes_data_Config",
+    "Tune_Video_Games_data_Config",
+    "Tune_Yelp_Philadelphia_data_Config",
 ]

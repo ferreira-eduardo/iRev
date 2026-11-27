@@ -83,6 +83,10 @@ class DefaultConfig:
     # grid_search.py: treina e devolve só o MSE da validação (sem ranking, checkpoint
     # nem results/), para os trials não sobrescreverem as execuções reportadas
     tuning = False
+    # métrica da validação que escolhe a época e a parada antecipada (grid_search.py --selection):
+    # 'ndcg' (nDCG@10 no catálogo completo) ou 'mse'; None = 'mse' para modelos de nota.
+    # Modelos só de ranking (BPR, multinomial, EASE) usam sempre 'ndcg'.
+    selection = None
     # finalize_best_hyperparams.py --n_jobs>1: cada seed roda em um processo e o
     # summary.csv é gerado uma vez no fim (evita ler CSVs sendo escritos por outra seed)
     skip_summary = False
@@ -102,6 +106,24 @@ class DefaultConfig:
     lgcn_dim = 64
     lgcn_layers = 3
     lgcn_decay = 1e-4
+
+    # EASE^R (Steck, WWW 2019): L2 of the closed-form item-item solution; the paper uses 200-500 on
+    # ML-20M/Netflix and 3000 on MSD
+    ease_reg = 500.0
+
+    # Mult-VAE (Liang et al., WWW 2018; released code: [n_items, 600, 200], dropout 0.5, lam 0 for
+    # the VAE, beta annealed to 0.2 over 200k updates, Adam lr 1e-3, batch 500 users)
+    vae_dims = [600, 200]   # encoder hidden layers..., latent dim (decoder mirrors it)
+    vae_dropout = 0.5
+    vae_lam = 0.0
+    vae_anneal_cap = 0.2
+    vae_total_anneal_steps = 200000
+
+    # Mult-DAE (same paper: [n_items, 600, 200, 600, n_items] as the VAE, dropout 0.5, lam 0.01,
+    # Adam lr 1e-3, batch 500 users)
+    dae_dims = [600, 200]   # encoder hidden layers..., latent dim (decoder mirrors it)
+    dae_dropout = 0.5
+    dae_lam = 0.01
 
     # KANN (knowledge-graph entity embeddings + self-/cross-attention)
     kann_num_layers = 2
@@ -336,3 +358,57 @@ class Imdb_data_Config(DefaultConfig):
 
     user_num = 7147
     item_num = 1152
+
+
+# Hyperparameter-tuning datasets (grid_search.py): dataset/tune_datasets/tune_<name>.parquet,
+# each user's history before the 5 LOOCV folds, cut into train/val/test by
+# preprocess_data/build_splits.py and built with preprocess_data/build_fixed_dataset.sh.
+# Sizes are placeholders, overwritten at parse() time by fold_0/config_stats.json.
+class Tune_Imdb_data_Config(DefaultConfig):
+    setting_path = 'tune_imdb_data'
+    vocab_size = 50002
+    r_max_len = 55
+    u_max_r = 20
+    i_max_r = 64
+    user_num = 1
+    item_num = 1
+
+
+class Tune_Amazon_data_Config(DefaultConfig):
+    setting_path = 'tune_amazon_data'
+    vocab_size = 50002
+    r_max_len = 55
+    u_max_r = 20
+    i_max_r = 64
+    user_num = 1
+    item_num = 1
+
+
+class Tune_Rotten_Tomatoes_data_Config(DefaultConfig):
+    setting_path = 'tune_rotten_tomatoes_data'
+    vocab_size = 50002
+    r_max_len = 55
+    u_max_r = 20
+    i_max_r = 64
+    user_num = 1
+    item_num = 1
+
+
+class Tune_Video_Games_data_Config(DefaultConfig):
+    setting_path = 'tune_video_games_data'
+    vocab_size = 50002
+    r_max_len = 55
+    u_max_r = 20
+    i_max_r = 64
+    user_num = 1
+    item_num = 1
+
+
+class Tune_Yelp_Philadelphia_data_Config(DefaultConfig):
+    setting_path = 'tune_yelp_philadelphia_data'
+    vocab_size = 50002
+    r_max_len = 55
+    u_max_r = 20
+    i_max_r = 64
+    user_num = 1
+    item_num = 1

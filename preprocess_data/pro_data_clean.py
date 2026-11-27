@@ -8,7 +8,7 @@ from collections import defaultdict
 from operator import itemgetter
 
 # Funções customizadas (certifique-se de que os caminhos estão corretos)
-from add_eduardo.leave_one_out_cv import get_loocv_fold_normalized
+from leave_one_out_cv import get_loocv_fold_normalized
 from text_preprocess import *
 from utils import *
 

@@ -16,7 +16,7 @@ Differences, and why:
       characters (IMDB items have up to ~500 train reviews of ~1.3k chars);
     - the user "reasoning" capped at 200 words (unbounded in the original).
 
-Output: dataset/<name>_data/fold_0/train/rlmrec_profiles/{item,user}_NNNN.parquet, one
+Output: <data_dir>/train/rlmrec_profiles/ (dataset/<name>_data[/fold_0], splits_location.data_dir)/{item,user}_NNNN.parquet, one
 file per chunk of ids, so an interrupted run resumes from the last finished chunk.
 Then build the embeddings with preprocess_data/build_rlmrec_fixed_split.py.
 """
@@ -28,7 +28,7 @@ import sys
 
 import numpy as np
 import pandas as pd
-from splits_location import splits_dir as default_splits_dir
+from splits_location import data_dir, splits_dir as default_splits_dir
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
@@ -38,7 +38,8 @@ REVIEW_CHARS = 500
 CHUNK = 5000
 
 ITEM_NOUN = {"all_beauty": "beauty product", "imdb": "movie",
-             "musical_instruments": "musical instrument or audio product"}
+             "musical_instruments": "musical instrument or audio product",
+             "tune_imdb": "movie", "tune_rotten_tomatoes": "movie", "tune_amazon": "movie or TV show"}
 
 ITEM_SYSTEM = """You will serve as an assistant to help me summarize which types of users would enjoy a specific {noun}.
 I will provide you with some feedback of users for it.
@@ -144,7 +145,7 @@ if __name__ == "__main__":
 
     dataset_name = sys.argv[1] if len(sys.argv) > 1 else "all_beauty"
     splits_dir = default_splits_dir(dataset_name)
-    out_dir = os.path.join(REPO_ROOT, "dataset", f"{dataset_name}_data", "fold_0", "train", "rlmrec_profiles")
+    out_dir = os.path.join(data_dir(dataset_name), "train", "rlmrec_profiles")
     os.makedirs(out_dir, exist_ok=True)
     noun = ITEM_NOUN[dataset_name]
 

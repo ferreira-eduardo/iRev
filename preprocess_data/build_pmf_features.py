@@ -36,6 +36,11 @@ SETTING_PATHS = {
     "Beauty_data": "beauty_data",
     "Musical_Instruments_data": "musical_instruments_data",
     "TripAdvisor_data": "tripadvisor_data",
+    "Tune_Imdb_data": "tune_imdb_data",
+    "Tune_Amazon_data": "tune_amazon_data",
+    "Tune_Rotten_Tomatoes_data": "tune_rotten_tomatoes_data",
+    "Tune_Video_Games_data": "tune_video_games_data",
+    "Tune_Yelp_Philadelphia_data": "tune_yelp_philadelphia_data",
 }
 
 
@@ -47,7 +52,10 @@ def build_pmf_features(dataset_config_name, emb_opt="default", n_factors=32,
     each other -- see grid_search.py's PMF_DIM_PARAM)."""
     out_emb_opt = out_emb_opt or emb_opt
     setting_path = setting_path or SETTING_PATHS[dataset_config_name]
-    train_dir = os.path.join(REPO_ROOT, "dataset", setting_path, f"fold_{fold}", "train")
+    fold_dir = os.path.join(REPO_ROOT, "dataset", setting_path, f"fold_{fold}")
+    if not os.path.isdir(fold_dir):  # fixed-split builds keep train/ directly under the root
+        fold_dir = os.path.join(REPO_ROOT, "dataset", setting_path)
+    train_dir = os.path.join(fold_dir, "train")
 
     x = np.load(os.path.join(train_dir, "Train.npy"))
     y = np.load(os.path.join(train_dir, "Train_Score.npy"))

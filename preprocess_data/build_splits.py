@@ -10,6 +10,10 @@ Checked against ghc2f: on all_beauty this script rebuilds its splits row for row
 
     .venv/bin/python preprocess_data/build_splits.py imdb [out_dir]
 
+Names with a dataset/tune_datasets/<name>.parquet (tune_imdb, tune_amazon,
+tune_rotten_tomatoes: each user's history before the 5 LOOCV folds) are cut from that
+file instead, for grid_search.py's Tune_*_data configs.
+
 Writes train/val/test/trainval.parquet + split_stats.json to out_dir (default
 dataset/<name>), where build_fixed_split.py finds it (splits_location.py).
 """
@@ -48,7 +52,8 @@ def cut(df):
 if __name__ == "__main__":
     name = sys.argv[1]
     out_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO_ROOT, "dataset", name)
-    input_file = os.path.join(RAW_DATA_DIR, f"{name}.parquet")
+    tune_file = os.path.join(REPO_ROOT, "dataset", "tune_datasets", f"{name}.parquet")
+    input_file = tune_file if os.path.isfile(tune_file) else os.path.join(RAW_DATA_DIR, f"{name}.parquet")
     raw = pd.read_parquet(input_file)
 
     splits, stats = cut(raw)

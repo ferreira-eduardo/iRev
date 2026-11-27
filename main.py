@@ -378,8 +378,45 @@ def summary(dataset, split="test", results_dir=None):
 
 
 def model_objective(opt):
-    """'bpr' para modelos de feedback implícito (LightGCN), 'mse' para os de nota."""
+    """'bpr' para modelos de feedback implícito (LightGCN), 'multinomial' para os autoencoders
+    de usuário (MultiVAE/MultiDAE: lotes de usuários, não de pares), 'closed_form' para os
+    resolvidos sem SGD (EASE), 'mse' para os de nota."""
     return getattr(getattr(models, opt.model), "objective", "mse")
+
+
+def ranking_selected(opt):
+    """Modelos de feedback implícito escolhem a época pelo ranking da validação, não pelo MSE."""
+    return model_objective(opt) in ("bpr", "multinomial", "closed_form")
+
+
+def selection_metric(opt):
+    """'ndcg' ou 'mse': a métrica da validação que escolhe a época (opt.selection). Modelos sem
+    previsão de nota (ranking_selected) só podem ser escolhidos pelo nDCG@10."""
+    if ranking_selected(opt):
+        if opt.selection == "mse":
+            print(f"[AVISO] {opt.model} não prevê notas: seleção por nDCG@10 em vez de MSE")
+        return "ndcg"
+    if opt.selection not in (None, "ndcg", "mse"):
+        raise ValueError(f"selection deve ser 'ndcg' ou 'mse', não {opt.selection!r}")
+    return opt.selection or "mse"
+
+
+@torch.no_grad()
+def val_metrics(model, opt, protocol, val_loader, seed):
+    """nDCG@10 (catálogo completo) e, para modelos de nota, MSE da validação do modelo atual:
+    o que o grid_search.py guarda de cada trial."""
+    with eval_rng(seed):
+        metrics = {"ndcg": protocol.accuracy(model_scorer(model, opt, protocol), "val", opt.eval_users)[SELECTION]}
+    if model_objective(opt) == "mse":
+        metrics["mse"] = regression_mse(model, val_loader, opt)
+    return metrics
+
+
+def user_batches(users, batch_size):
+    """Usuários do treino embaralhados em lotes (o loop de treino do Mult-VAE)."""
+    users = torch.from_numpy(np.asarray(users, dtype=np.int64))
+    perm = users[torch.randperm(len(users))]
+    return [perm[a:a + batch_size] for a in range(0, len(perm), batch_size)]
 
 
 def negative_sampler(train_pairs, opt):
@@ -402,12 +439,31 @@ def negative_sampler(train_pairs, opt):
     return sample
 
 
+def fit_closed_form(model, opt, seed, protocol):
+    """Modelos sem SGD (EASE): a solução já sai do __init__, então não há épocas; devolve o
+    nDCG@10 da validação da solução (o que o grid_search.py maximiza)."""
+    with eval_rng(seed):
+        val = protocol.accuracy(model_scorer(model, opt, protocol), "val", opt.eval_users)
+    print(f"[SEED {seed}] solução fechada: Val {SELECTION}: {val[SELECTION]:.4f} | "
+          f"Val recall@10: {val['recall@10']:.4f}")
+    if not opt.tuning:
+        # checkpoint sem pesos (a solução é refeita do Train.npy), só para o main.py test achar o arquivo
+        path = checkpoint_path(opt, seed)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        torch.save(model.state_dict(), path)
+        evaluate(model_scorer(model, opt, protocol), opt, protocol, f"{opt.model}_seed{seed}",
+                 {"model": opt.model, "seed": seed, "epoch": None}, model=model)
+    del model
+    torch.cuda.empty_cache()
+    gc.collect()
+    return {"ndcg": val[SELECTION]}
+
+
 # @TRAIN LOOP
 def train_seed(kwargs, seed, protocol, train_data, val_data):
-    """Treina uma seed. Modelos de nota (MSE): a época (e a parada antecipada) é escolhida pelo
-    menor MSE da validação; o nDCG@10 só é registrado. Modelos BPR (LightGCN): treinados com
-    BPR e escolhidos pelo nDCG@10 da validação, como no artigo. Devolve o critério a minimizar
-    da melhor época (MSE, ou -nDCG@10 para BPR)."""
+    """Treina uma seed. A época (e a parada antecipada) é escolhida por selection_metric(opt):
+    maior nDCG@10 da validação ('ndcg') ou menor MSE da validação ('mse', só modelos de nota).
+    Devolve as métricas da validação da melhor época: {"ndcg", "mse"} ("mse" só nos de nota)."""
     opt = load_opt(kwargs)
     set_seed(seed)
 
@@ -415,6 +471,8 @@ def train_seed(kwargs, seed, protocol, train_data, val_data):
     print(f"Training: {opt.model} | DATASET: {opt.dataset} | SEED: {seed}")
 
     model = build_model(opt)
+    if model_objective(opt) == "closed_form":
+        return fit_closed_form(model, opt, seed, protocol)
 
     # model = torch.compile(model)
     # torch.backends.cudnn.benchmark = True
@@ -424,8 +482,11 @@ def train_seed(kwargs, seed, protocol, train_data, val_data):
     val_loader = DataLoader(val_data, batch_size=opt.batch_size, shuffle=False, collate_fn=collate_fn)
 
     bpr = model_objective(opt) == "bpr"
-    # BPR: a regularização é o L2 dos embeddings dentro de bpr_loss (lgcn_decay), não o weight_decay do Adam
-    weight_decay = 0 if bpr else opt.weight_decay
+    multinomial = model_objective(opt) == "multinomial"
+    ranked = bpr or multinomial  # selecionados pelo nDCG@10 da validação
+    # BPR: a regularização é o L2 dos embeddings dentro de bpr_loss (lgcn_decay), não o weight_decay do Adam;
+    # multinomial: o L2 dos pesos está em multinomial_loss (vae_lam)
+    weight_decay = 0 if ranked else opt.weight_decay
     params = model.parameters()
     if hasattr(model.net, "no_decay_parameters"):
         # vieses por usuário/item fora do weight_decay: o L2 acoplado do Adam encolhe todas as
@@ -443,21 +504,32 @@ def train_seed(kwargs, seed, protocol, train_data, val_data):
     path = None if opt.tuning else checkpoint_path(opt, seed)
     if path:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+    best_state = None  # tuning: a melhor época fica na memória, sem checkpoint em disco
 
+    by_rank = selection_metric(opt) == "ndcg"
     best_epoch, best_crit, waited = -1, float("inf"), 0
-    crit_name = f"Val {SELECTION}" if bpr else "Val MSE"
-    # Ranking da validação a cada eval_every épocas (o LightGCN original avalia a cada 10);
-    # para BPR a paciência conta avaliações, não épocas
+    crit_name = f"Val {SELECTION}" if by_rank else "Val MSE"
+    # Ranking da validação a cada eval_every épocas (o LightGCN original avalia a cada 10, o Mult-VAE
+    # a cada época); para os modelos de ranking a paciência conta avaliações, não épocas
     eval_every = opt.eval_every or (10 if bpr else 1)
     for epoch in range(opt.num_epochs):
         model.train()
         total_train_loss = 0
 
-        for batch_data, scores in tqdm(train_loader, desc=f"Seed {seed} - Epoch {epoch}"):
+        # multinomial: um lote = batch_size usuários com a linha inteira de treino de cada um
+        batches = user_batches(model.net.train_users, opt.batch_size) if multinomial else train_loader
+        for batch in tqdm(batches, desc=f"Seed {seed} - Epoch {epoch}"):
+            optimizer.zero_grad()
+            if multinomial:
+                loss = model.net.multinomial_loss(batch)
+                loss.backward()
+                optimizer.step()
+                total_train_loss += loss.item()
+                continue
+
+            batch_data, scores = batch
             # Converte scores para Float e move para GPU
             scores = torch.FloatTensor(scores).cuda() if opt.use_gpu else torch.FloatTensor(scores)
-
-            optimizer.zero_grad()
             if bpr:
                 _, _, users, pos = unpack_input(opt, batch_data)[:4]
                 # num_negatives > 1 (MAGCL): neg vira (B, k); LightGCN segue com um por positivo
@@ -472,56 +544,63 @@ def train_seed(kwargs, seed, protocol, train_data, val_data):
 
             total_train_loss += loss.item()
 
-        log = f"Epoch {epoch} Finalizada. Train Loss: {total_train_loss / len(train_loader):.4f}"
+        log = f"Epoch {epoch} Finalizada. Train Loss: {total_train_loss / len(batches):.4f}"
+        if hasattr(model.net, "anneal"):  # MultiVAE; MultiDAE has no KL term
+            log += f" | KL beta: {model.net.anneal():.3f}"
         rank_epoch = (epoch + 1) % eval_every == 0 or epoch == opt.num_epochs - 1
-        if not bpr:
+        if not ranked:
             val_mse = regression_mse(model, val_loader, opt)
             crit = val_mse
             log += f" | Val MSE: {val_mse:.4f}"
-        # MSE models are selected by Val MSE, so the full-catalog ranking only runs once,
-        # in evaluate() on the best checkpoint after training
-        if bpr and rank_epoch:
+        # selection 'mse': the full-catalog ranking only runs once, on the best epoch after training
+        if by_rank and rank_epoch:
             with eval_rng(seed):
                 val = protocol.accuracy(model_scorer(model, opt, protocol), "val", opt.eval_users)
-            if bpr:
-                crit = -val[SELECTION]
+            crit = -val[SELECTION]
             log += f" | Val {SELECTION}: {val[SELECTION]:.4f} | Val recall@10: {val['recall@10']:.4f}"
         print(log)
-        if bpr and not rank_epoch:
-            continue  # BPR só é selecionado (e conta paciência) nas épocas avaliadas
+        if by_rank and not rank_epoch:
+            continue  # seleção por ranking: só as épocas avaliadas escolhem (e contam paciência)
 
         if crit < best_crit:
             best_crit, best_epoch, waited = crit, epoch, 0
             if path:
                 torch.save(model.state_dict(), path)
+            else:
+                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
             print(f"--> Melhoria: {crit_name} {abs(best_crit):.4f}")
         else:
             waited += 1
             if waited >= opt.patience:
-                unit = f"avaliações (a cada {eval_every} épocas)" if bpr else "épocas"
+                unit = f"avaliações (a cada {eval_every} épocas)" if by_rank else "épocas"
                 print(f"Parada antecipada: {opt.patience} {unit} sem melhora no {crit_name}")
                 break
 
+    if path:
+        model.load(path)
+    elif best_state is not None:
+        model.load_state_dict(best_state)
     if opt.tuning:
-        print(f"[SEED {seed}] melhor época {best_epoch}: {crit_name} {abs(best_crit):.4f}")
+        # as duas métricas na melhor época, qualquer que seja a de seleção (grid_search.py guarda ambas)
+        metrics = val_metrics(model, opt, protocol, val_loader, seed)
+        print(f"[SEED {seed}] melhor época {best_epoch}: " + " | ".join(f"Val {k}: {v:.4f}" for k, v in metrics.items()))
     else:
         print(f"[SEED {seed}] melhor época {best_epoch}: avaliando no catálogo completo")
-        model.load(path)
-        evaluate(model_scorer(model, opt, protocol), opt, protocol, f"{opt.model}_seed{seed}",
-                 {"model": opt.model, "seed": seed, "epoch": best_epoch}, model=model)
+        val = evaluate(model_scorer(model, opt, protocol), opt, protocol, f"{opt.model}_seed{seed}",
+                       {"model": opt.model, "seed": seed, "epoch": best_epoch}, model=model)["val"]
+        metrics = {"ndcg": val[SELECTION], **({"mse": val["mse"]} if "mse" in val else {})}
 
-    del model, optimizer
+    del model, optimizer, best_state
     torch.cuda.empty_cache()
     gc.collect()
-    return best_crit
+    return metrics
 
 
 def train(**kwargs):
     opt = load_opt(kwargs)
-    protocol = None
-    if not opt.tuning or model_objective(opt) == "bpr":  # BPR escolhe a época pelo ranking da validação
-        protocol = Protocol(opt.data_root)
-        print(protocol.describe())
+    # o nDCG@10 da validação é medido em toda execução (também no tuning, para o grid_search.py)
+    protocol = Protocol(opt.data_root)
+    print(protocol.describe())
     if not opt.tuning and not os.path.exists(results_path(opt, "Popularity")):
         evaluate_popularity(opt, protocol)
 
@@ -529,15 +608,20 @@ def train(**kwargs):
     train_data = ReviewData(opt.data_root, mode="Train")
     val_data = ReviewData(opt.data_root, mode="Val")
 
-    seed_min_losses = [train_seed(kwargs, seed, protocol, train_data, val_data) for seed in opt.seeds]
+    seed_metrics = [train_seed(kwargs, seed, protocol, train_data, val_data) for seed in opt.seeds]
 
     print("\nTreinamento de todas as seeds concluído.")
     if not opt.tuning and not opt.skip_summary:
         summary(dataset=opt.dataset, results_dir=opt.results_dir)
 
-    avg_min_loss = float(np.mean(seed_min_losses))
-    print(f"GRID_SEARCH_METRIC={avg_min_loss:.6f}")
-    return avg_min_loss
+    # lido pelo grid_search.py: média entre seeds das métricas da validação na melhor época
+    averages = {}
+    for name in ("ndcg", "mse"):
+        values = [m[name] for m in seed_metrics if name in m]
+        if values:
+            averages[name] = float(np.mean(values))
+            print(f"GRID_SEARCH_{name.upper()}={averages[name]:.6f}")
+    return averages
 
 
 if __name__ == "__main__":

@@ -36,8 +36,9 @@ def main():
     parser = argparse.ArgumentParser(description="Retrain+evaluate a model's best hyperparameters over seeds")
     parser.add_argument("--model", required=True, choices=sorted(PARAM_GRIDS))
     parser.add_argument("--dataset", required=True)
-    parser.add_argument("--sampler", default="tpe", choices=["grid", "tpe", "random"],
-                         help="which grid_search.py study to pull best params from")
+    parser.add_argument("--sampler", default="tpe", choices=["grid", "tpe", "random", "ndcg", "mse"],
+                         help="suffix of <model>_<suffix>_best.json: the sampler for older studies, "
+                              "the --selection for grid_search.py runs (e.g. ndcg)")
     parser.add_argument("--seeds", default="[23]", help="Python list literal of seeds for the reported runs")
     parser.add_argument("--num_epochs", type=int, default=None, help="default: the value used in the search")
     parser.add_argument("--patience", type=int, default=None, help="default: the value used in the search")
@@ -46,8 +47,6 @@ def main():
     parser.add_argument("--emb_opt", default=None,
                         help="base emb_opt (default: the one the search used); ConvMF/TARMF load the PMF "
                              "checkpoint <emb_opt>_pmf<n>, so per-fold PMF files need a per-fold base")
-    # unknown --key=value args go to main.py train as-is, e.g. --setting_path=imdb_loocv_data
-    # --fold_idx=2 --results_dir=... --checkpoint_dir=...
     args, extra_args = parser.parse_known_args()
 
     best = load_best(args.search_results_dir, args.dataset, args.model, args.sampler)
@@ -59,8 +58,6 @@ def main():
 
     cmd = [args.python_bin, "main.py", "train", f"--model={args.model}", f"--dataset={args.dataset}",
            f"--seeds={args.seeds}", f"--num_epochs={num_epochs}", f"--patience={patience}",
-           # emb_opt picks the PMF checkpoint (ConvMF/TARMF) and is part of the model
-           # checkpoint filename, so it must match what the trial used
            f"--emb_opt={emb_opt_for_trial(args.model, best_params, args.emb_opt or best['emb_opt'])}"]
     cmd += [f"--{k}={v}" for k, v in FIXED_ARGS.get(args.model, {}).items()]
     cmd += [f"--{k}={best_params[src]}" for k, src in DERIVED_ARGS.get(args.model, {}).items()]

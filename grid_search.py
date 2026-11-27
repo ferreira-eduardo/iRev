@@ -1,33 +1,29 @@
 # -*- coding: utf-8 -*-
 """
-Optuna-driven hyperparameter grid search for iRev models.
+Optuna hyperparameter search for the iRev baselines, aligned with the GHC2F tuner
+(optimizer_hyper.py):
 
-Search spaces are transcribed from update_baselines.md, with hyperparameter
-names translated to the config attributes main.py's `opt.parse()` actually
-recognizes (e.g. "learning_rate" -> "lr"). A few knobs named in that file
-are not read by any model or by the training loop in main.py, which always
-optimizes with `optim.Adam(lr=opt.lr, weight_decay=opt.weight_decay)`:
-lambda_u/lambda_v (ConvMF, TARMF) and beta1/beta2/epsilon/optimizer (KANN).
-Those have been dropped rather than added as inert config fields.
+- Same budget: at most --n_trials (default 30) configurations per model and dataset.
+  Grids with <= n_trials combinations are evaluated exhaustively; larger grids are
+  sampled with TPE (seed 42).
+- Same selection metric: validation nDCG@10 by default. --selection=mse reproduces the
+  original rating-prediction protocol; both metrics are stored for every trial.
+- Same leakage-free tuning data: --dataset must point to the tuning dataset built from
+  fold 5 (5 most recent interactions of every user removed) and the same 50% user
+  sample used by optimizer_hyper.py.
+- No pruning: trials run as subprocesses and only report a final value.
 
-Each trial shells out to `python main.py train --tuning=True ...` so every
-run gets a fresh CUDA/Python process (important with hundreds of trials in a
-single grid). In tuning mode main.py trains on the fixed split (dataset/<name>_data),
-selects the epoch by validation MSE and prints a `GRID_SEARCH_METRIC=<value>`
-line with the seed-averaged best validation MSE, which this script parses back
-out as the value Optuna minimizes. BPR models (LightGCN) are selected by
-validation nDCG@10 instead, so their metric is -nDCG@10 (still minimized).
-Tuning mode skips checkpoints, results/new_protocol and the test split (and the
-full-catalog ranking, except the validation ranking BPR models select on), so
-trials never overwrite reported runs.
+main.py must accept --selection and use it for early stopping, and must print at the
+end of a tuning run:
+    GRID_SEARCH_NDCG=<validation nDCG@10>
+    GRID_SEARCH_MSE=<validation MSE>
 
-The best params (plus the epochs/patience/seeds they were tuned with) are saved
-to <results_dir>/<dataset>/<model>_<sampler>_best.json, which
-finalize_best_hyperparams.py reads.
+The best params are saved to <results_dir>/<dataset>/<model>_<selection>_best.json,
+which finalize_best_hyperparams.py reads.
 
 Usage:
-    python grid_search.py --model=LETTER --dataset=All_Beauty_data --sampler=tpe --max_trials=30
-    python grid_search.py --model=CARL --dataset=All_Beauty_data --num_epochs=30 --patience=5 --seeds=[23]
+    python grid_search.py --model=LightGCN --dataset=Imdb_tune_data
+    python grid_search.py --model=DeepCoNN --dataset=Imdb_tune_data --selection=mse
 """
 import argparse
 import hashlib
@@ -98,6 +94,8 @@ PARAM_GRIDS = {
     },
     # Paper: d=64, lr=0.001, batch 2048; searched K in {1..4} and L2 decay in {1e-5..1e-2}
     # Released code: lr 0.005, regularizer 8e-5 (never applied), ssl weight 0.05; batch as LightGCN
+    # Full grid (18 <= n_trials, so it is evaluated exhaustively, like every small grid).
+    # Do not shrink it from earlier results on the target datasets: that selects on them.
     "MAGCL": {
         "lr": [0.001, 0.005],
         "magcl_decay": [0, 0.00008, 0.001],
@@ -119,108 +117,71 @@ PARAM_GRIDS = {
         "lr": [0.0005, 0.001, 0.005],
         "batch_size": [2048],
     },
+    # Released code: [n_items, 600, 200], dropout 0.5, anneal cap 0.2 (picked on val), lr 1e-3, batch 500.
+    # 200k anneal steps never reach the cap on small datasets (IMDb tune: ~8 updates/epoch), so searched.
+    "MultiVAE": {
+        "vae_anneal_cap": [0.1, 0.2, 0.5],
+        "vae_total_anneal_steps": [2000, 20000, 200000],
+        "vae_dropout": [0.3, 0.5],
+        "lr": [0.001],
+        "batch_size": [500],
+    },
+    # Same paper: [n_items, 600, 200, 600, n_items], dropout 0.5, lam 0.01, lr 1e-3, batch 500.
+    "MultiDAE": {
+        "dae_lam": [0.0, 0.001, 0.01],
+        "dae_dropout": [0.3, 0.5],
+        "lr": [0.001],
+        "batch_size": [500],
+    },
+    # Paper: lambda 200-500 (ML-20M, Netflix), 3000 (MSD); a single knob, so the grid is just a sweep.
+    "EASE": {
+        "ease_reg": [1, 10, 50, 100, 250, 500, 1000, 2500, 5000],
+    },
     "TARMF": {
         "word_dim": [300],  # see word_dim note below
         "id_emb_size": [64, 128, 256],
     },
 }
-# NOTE on kann_d_model: models/kann.py loads pretrained kann_re_emb_path /
-# kann_ori_emb_path .npy files whose embedding width is fixed at generation
-# time (see add_eduardo/generate_dataset_kann.py's D_MODEL) -- it does not
-# project them to opt.kann_d_model, it just nn.Embedding.from_pretrained()s
-# them straight in and derives attn_dim = 4 * opt.kann_d_model from the
-# *searched* value. Any opt.kann_d_model other than the dim the embeddings
-# were generated at crashes with a shape mismatch in KANN.__init__'s
-# LayerNorm, same failure mode as word_dim above. Pinned to 50 (config.py's
-# DefaultConfig.kann_d_model default, and what every precomputed
-# kann_entity_*_emb.npy in this repo is generated at) rather than searched.
 
-# NOTE on word_dim: update_baselines.md's grids proposed searching word_dim
-# (e.g. 100/200/512) for ConvMF/DAML/DeepCoNN/TARMF, but every model that
-# uses word embeddings here hard-copies the pretrained w2v.npy straight into
-# its embedding layer weights (e.g. models/daml.py's reset_para():
-# self.user_word_embs.weight.data.copy_(w2v.cuda())). w2v.npy is generated
-# from GoogleNews-vectors-negative300.bin, which is fixed at 300 dimensions
-# -- any other word_dim crashes with a tensor size mismatch at model
-# construction. word_dim is pinned to 300 (matching CARL's grid, which
-# already had it right) rather than searched.
-
-# Fixed (non-searched) architectural args each model requires to wire up
-# correctly through framework/models.py -- these aren't hyperparameters,
-# they're structural constants (e.g. num_fea = how many feature blocks the
-# model's Net concatenates, which framework/models.py's generic feature_dim
-# formula depends on). Values are transcribed from the working invocations
-# in train.sh/test.sh. Without these, training crashes with a shape
-# mismatch in the prediction head (feature_dim computed from opt.num_fea
-# doesn't match what the model's forward() actually concatenates).
 FIXED_ARGS = {
     "CARL": {"num_fea": 3},
     "ConvMF": {"num_fea": 1},
     "DAML": {"num_fea": 2},
     "DeepCoNN": {"num_fea": 1},
     "TARMF": {"num_fea": 2},
-    # KANN/LETTER set self.num_fea = 1 on their Net internally and are meant
-    # to bypass framework/models.py's generic fusion/prediction path via
-    # opt.direct_output -- but they never set that flag themselves, so it
-    # must be passed explicitly or the same feature_dim mismatch happens.
     "APH": {"direct_output": True},
     "KANN": {"direct_output": True},
     "LETTER": {"direct_output": True},
     "LightGCN": {"direct_output": True},
+    "MultiVAE": {"direct_output": True},
+    "MultiDAE": {"direct_output": True},
+    "EASE": {"direct_output": True},
     "MAGCL": {"direct_output": True},
     "RLMRec": {"direct_output": True},
 }
 
-# Params whose value must be COPIED from another sampled param, because the
-# model's actual concatenated feature width only matches framework/models.py's
-# generic id_emb_size*num_fea*2 formula when the two are equal. E.g.
-# DeepCoNN's Net concatenates fc_dim-wide user/item vectors, not
-# id_emb_size-wide ones -- so id_emb_size must track whatever fc_dim was
-# sampled for that trial, not be an independent free dimension.
 DERIVED_ARGS = {
     "DeepCoNN": {"id_emb_size": "fc_dim"},
     "ConvMF": {"id_emb_size": "fc_dim"},
 }
 
-# model -> name of the searched param whose value must match the n_factors
-# used to build that trial's PMF checkpoint (see
-# preprocess_data/build_pmf_features.py). ConvMF concatenates its PMF user
-# feature with an fc_dim-wide item feature; TARMF concatenates its PMF
-# feature with an id_emb_size-wide projected feature -- in both cases
-# framework/models.py's generic formula only comes out right if the PMF
-# feature and the paired learned feature are the same width. A PMF
-# checkpoint must exist for every value in that param's search grid (see
-# preprocess_data/build_pmf_features.py --n_factors_list).
 PMF_DIM_PARAM = {
     "ConvMF": "fc_dim",
     "TARMF": "id_emb_size",
 }
 
+TRAINING_VARIANTS = {
+    "APH": {"aph_exclude_target": True, "bias_no_decay": True},
+}
 
-def emb_opt_for_trial(model, params, base_emb_opt):
-    dim_param = PMF_DIM_PARAM.get(model)
-    if dim_param is None:
-        return base_emb_opt
-    n_factors = params[dim_param]
-    return base_emb_opt if n_factors == 32 else f"{base_emb_opt}_pmf{n_factors}"
+# selection -> (name printed by main.py, Optuna direction)
+SELECTIONS = {
+    "ndcg": ("NDCG", "maximize"),
+    "mse": ("MSE", "minimize"),
+}
+METRIC_RE = re.compile(r"GRID_SEARCH_(NDCG|MSE)=([\-+0-9.eEnaif]+)")
 
-
-METRIC_RE = re.compile(r"GRID_SEARCH_METRIC=([\-0-9.eE]+)")
-
-
-def grid_size(space):
-    size = 1
-    for values in space.values():
-        size *= len(values)
-    return size
-
-
-# Files whose contents define what a trial trains on. Hashed into the study name so a
-# rebuilt dataset (e.g. raw ratings instead of z-scores, or real word2vec instead of
-# random vectors) starts a fresh study instead of resuming trials from the old data.
 DATA_FINGERPRINT_FILES = ("Train.npy", "Train_Score.npy", "w2v.npy")
-# Model-specific inputs, built by their own scripts: regenerating them (e.g. LETTER's
-# embeddings restricted to train reviews) must also start a fresh study.
 MODEL_FINGERPRINT_FILES = {
     "LETTER": ("Rating_Matrix_sparse.npz",) + tuple(
         f"letter_{side}_review_emb{suffix}.npy" for side in ("user", "item") for suffix in ("", "_pos", "_neg")),
@@ -232,13 +193,19 @@ MODEL_FINGERPRINT_FILES = {
 }
 
 
-# Training-behaviour changes inside a model's code, which neither the grid nor the data
-# fingerprint sees. Folded into the study name so trials trained before the change are not
-# resumed. Only models listed here get the key, so other studies keep their names.
-TRAINING_VARIANTS = {
-    # models/aph.py: train pairs drop their own review's hyperedges; biases exempt from weight_decay
-    "APH": {"aph_exclude_target": True, "bias_no_decay": True},
-}
+def emb_opt_for_trial(model, params, base_emb_opt):
+    dim_param = PMF_DIM_PARAM.get(model)
+    if dim_param is None:
+        return base_emb_opt
+    n_factors = params[dim_param]
+    return base_emb_opt if n_factors == 32 else f"{base_emb_opt}_pmf{n_factors}"
+
+
+def grid_size(space):
+    size = 1
+    for values in space.values():
+        size *= len(values)
+    return size
 
 
 def data_fingerprint(dataset, model):
@@ -254,23 +221,14 @@ def data_fingerprint(dataset, model):
 
 
 def search_space_signature(search_space, settings):
-    # Optuna pins each param's CategoricalDistribution (choices) to whatever
-    # a study's first trial recorded, forever -- reusing a study_name after
-    # PARAM_GRIDS changes (e.g. word_dim pinned from a wider grid down to
-    # [300], see the word_dim note above) makes every later trial crash with
-    # "CategoricalDistribution does not support dynamic value space.", even
-    # though the stale trials it collides with never completed. Folding a
-    # hash of the current grid into study_name means an edited grid always
-    # starts a fresh study instead of colliding with incompatible old state;
-    # the abandoned rows under the old name just sit unused in the same db.
-    # The training settings (epochs, patience, seeds) are hashed too: trials
-    # run under different budgets are not comparable and must not share a study.
     payload = json.dumps({"space": {k: list(v) for k, v in search_space.items()}, "settings": settings},
                          sort_keys=True)
     return hashlib.sha1(payload.encode()).hexdigest()[:8]
 
 
 def run_trial(args, params):
+    """Runs one main.py training process and returns its validation metrics,
+    e.g. {"NDCG": 0.031, "MSE": 1.02}."""
     cmd = [
         args.python_bin, "main.py", "train",
         f"--model={args.model}",
@@ -279,6 +237,7 @@ def run_trial(args, params):
         f"--patience={args.patience}",
         f"--seeds={args.seeds}",
         f"--emb_opt={emb_opt_for_trial(args.model, params, args.emb_opt)}",
+        f"--selection={args.selection}",
         "--tuning=True",
     ]
     for k, v in FIXED_ARGS.get(args.model, {}).items():
@@ -296,115 +255,114 @@ def run_trial(args, params):
     tqdm.write(f"[grid_search] running: {' '.join(cmd)}")
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
 
-    match = None
-    for line in reversed(proc.stdout.splitlines()):
-        match = METRIC_RE.search(line)
-        if match:
-            break
-
-    if match is None:
+    metrics = {name: float(value) for name, value in METRIC_RE.findall(proc.stdout)}  # last value wins
+    if not metrics:
         sys.stderr.write(proc.stdout[-4000:])
         sys.stderr.write(proc.stderr[-4000:])
-        raise RuntimeError(
-            f"Could not parse GRID_SEARCH_METRIC from trial output "
-            f"(model={args.model}, dataset={args.dataset}, params={params})"
-        )
-
-    return float(match.group(1))
+        raise RuntimeError(f"No GRID_SEARCH_NDCG/MSE in trial output "
+                           f"(model={args.model}, dataset={args.dataset}, params={params})")
+    return metrics
 
 
 def make_objective(args, search_space):
+    metric_name, _ = SELECTIONS[args.selection]
+
     def objective(trial):
         params = {name: trial.suggest_categorical(name, values) for name, values in search_space.items()}
-        return run_trial(args, params)
+
+        # TPE can propose a configuration it has already evaluated. Skip it (marked as
+        # PRUNED, so it does not count) and let the sampler propose another one.
+        done = trial.study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,))
+        if any(past.params == params for past in done):
+            raise optuna.TrialPruned("duplicate configuration")
+
+        metrics = run_trial(args, params)
+        for name, value in metrics.items():
+            trial.set_user_attr(name.lower(), value)
+        if metric_name not in metrics:
+            raise RuntimeError(f"main.py did not print GRID_SEARCH_{metric_name}")
+        return metrics[metric_name]
 
     return objective
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Optuna hyperparameter grid search for iRev models")
+    parser = argparse.ArgumentParser(description="Optuna hyperparameter search for iRev baselines")
     parser.add_argument("--model", required=True, choices=sorted(PARAM_GRIDS))
-    parser.add_argument("--dataset", required=True,
-                        help="e.g. All_Beauty_data, Amazon_data, Imdb_data, Musical_Instruments_data, TripAdvisor_data")
-    parser.add_argument("--num_epochs", type=int, default=30)
-    parser.add_argument("--patience", type=int, default=5, help="épocas sem melhora no MSE da validação")
+    parser.add_argument("--dataset", required=True, help="Tuning dataset config, e.g. Imdb_tune_data")
+    parser.add_argument("--selection", choices=sorted(SELECTIONS), default="ndcg",
+                        help="Validation metric for model selection and early stopping")
+    parser.add_argument("--n_trials", type=int, default=30,
+                        help="Max configurations; smaller grids are evaluated exhaustively")
+    parser.add_argument("--seed", type=int, default=42, help="Sampler seed")
+    parser.add_argument("--num_epochs", type=int, default=30, help="Max epochs (GHC2F uses 30)")
+    parser.add_argument("--patience", type=int, default=5,
+                        help="Validation checks without improvement of the selection metric "
+                             "(main.py validates every epoch, or every 10 epochs for graph models)")
     parser.add_argument("--seeds", default="[23]", help="Python list literal forwarded to main.py train")
     parser.add_argument("--emb_opt", default="default")
-    parser.add_argument("--max_trials", type=int, default=None,
-                        help="cap on number of trials; default runs the full grid exhaustively")
-    parser.add_argument("--sampler", choices=["grid", "tpe", "random"], default="grid",
-                        help="'grid' (default) exhaustively visits every combo (respects --max_trials as a random "
-                             "subset of the grid). 'tpe' and 'random' sample from the same search space instead of "
-                             "enumerating it -- use with --max_trials for a fixed, adaptively-chosen trial budget.")
     parser.add_argument("--gpu_id", type=int, default=None)
     parser.add_argument("--n_jobs", type=int, default=1,
-                        help="trials run concurrently (each its own main.py process on the same GPU). Small "
-                             "models leave the GPU mostly idle, so 3-4 parallel trials give ~3x throughput.")
+                        help="Trials run concurrently (each its own main.py process on the same GPU)")
     parser.add_argument("--python_bin", default=sys.executable)
     parser.add_argument("--study_dir", default="optuna_studies")
     parser.add_argument("--results_dir", default="results/optuna")
     parser.add_argument("--extra_args", nargs="*", default=[],
-                        help="extra --key=value args forwarded verbatim to main.py train")
+                        help="Extra --key=value args forwarded verbatim to main.py train")
     args = parser.parse_args()
 
     search_space = PARAM_GRIDS[args.model]
-    full_size = grid_size(search_space)
+    size = grid_size(search_space)
+    exhaustive = size <= args.n_trials
+    n_trials = size if exhaustive else args.n_trials
+    _, direction = SELECTIONS[args.selection]
 
-    if args.sampler == "grid":
-        sampler = optuna.samplers.GridSampler(search_space)
-        n_trials = args.max_trials or full_size
-    else:
-        if args.max_trials is None:
-            parser.error(f"--sampler={args.sampler} requires --max_trials (there's no grid to exhaust)")
-        # constant_liar: with --n_jobs > 1, keeps TPE from proposing the same params to
-        # trials that start while others are still running (no effect when sequential)
-        sampler = (optuna.samplers.TPESampler(seed=42, constant_liar=True) if args.sampler == "tpe"
-                   else optuna.samplers.RandomSampler(seed=42))
-        n_trials = args.max_trials
+    settings = {"num_epochs": args.num_epochs, "patience": args.patience, "seeds": args.seeds,
+                "selection": args.selection, "n_trials": n_trials,
+                "data": data_fingerprint(args.dataset, args.model)}
+    if not FIXED_ARGS.get(args.model, {}).get("direct_output"):
+        with open("framework/prediction.py", "rb") as f:
+            settings["head"] = hashlib.sha1(f.read()).hexdigest()[:8]
+    settings.update(TRAINING_VARIANTS.get(args.model, {}))
 
     study_dir = os.path.join(args.study_dir, args.dataset)
     os.makedirs(study_dir, exist_ok=True)
     storage = f"sqlite:///{os.path.join(study_dir, args.model)}.db"
-    settings = {"num_epochs": args.num_epochs, "patience": args.patience, "seeds": args.seeds,
-                "data": data_fingerprint(args.dataset, args.model)}
-    if not FIXED_ARGS.get(args.model, {}).get("direct_output"):
-        # models scored through framework/prediction.py: a changed head (e.g. LFM's global
-        # bias at the train mean) must not resume trials trained with the old one
-        with open("framework/prediction.py", "rb") as f:
-            settings["head"] = hashlib.sha1(f.read()).hexdigest()[:8]
-    settings.update(TRAINING_VARIANTS.get(args.model, {}))
-    study_name = f"{args.dataset}_{args.model}_{args.sampler}_{search_space_signature(search_space, settings)}"
+    study_name = f"{args.dataset}_{args.model}_{search_space_signature(search_space, settings)}"
 
-    study = optuna.create_study(
-        study_name=study_name,
-        storage=storage,
-        sampler=sampler,
-        direction="minimize",
-        load_if_exists=True,
-    )
+    study = optuna.create_study(study_name=study_name, storage=storage, direction=direction,
+                                load_if_exists=True)
+    if exhaustive:
+        study.sampler = optuna.samplers.GridSampler(search_space, seed=args.seed)
+    else:
+        # On resume, offset the seed so TPE does not replay the first run's suggestions.
+        study.sampler = optuna.samplers.TPESampler(seed=args.seed + len(study.trials), constant_liar=True)
 
-    completed = sum(1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE)
+    completed = len(study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,)))
     remaining = max(0, n_trials - completed)
-
-    print(f"[grid_search] model={args.model} dataset={args.dataset} sampler={args.sampler} "
-          f"grid_size={full_size} target_trials={n_trials} already_completed={completed} "
-          f"remaining={remaining} storage={storage}")
+    print(f"[grid_search] model={args.model} dataset={args.dataset} selection={args.selection} "
+          f"grid_size={size} sampler={'grid' if exhaustive else 'tpe'} target_trials={n_trials} "
+          f"completed={completed} remaining={remaining} storage={storage}")
 
     if remaining > 0:
-        study.optimize(make_objective(args, search_space), n_trials=remaining, n_jobs=args.n_jobs,
-                       show_progress_bar=True)
-    else:
-        print(f"[grid_search] target already reached, nothing to run")
+        # Stops once n_trials distinct configurations have COMPLETEd (duplicates don't count).
+        stop = optuna.study.MaxTrialsCallback(n_trials, states=(optuna.trial.TrialState.COMPLETE,))
+        study.optimize(make_objective(args, search_space), n_jobs=args.n_jobs, callbacks=[stop])
 
     results_dir = os.path.join(args.results_dir, args.dataset)
     os.makedirs(results_dir, exist_ok=True)
-    study.trials_dataframe().to_csv(os.path.join(results_dir, f"{args.model}_{args.sampler}_trials.csv"), index=False)
-    with open(os.path.join(results_dir, f"{args.model}_{args.sampler}_best.json"), "w") as f:
-        json.dump({"study_name": study_name, "storage": storage, "best_value": study.best_value,
-                   "best_params": study.best_params, "emb_opt": args.emb_opt, **settings}, f, indent=2)
+    prefix = os.path.join(results_dir, f"{args.model}_{args.selection}")
+    study.trials_dataframe().to_csv(f"{prefix}_trials.csv", index=False)
 
-    print(f"[grid_search] BEST for {args.model}/{args.dataset}: "
-          f"value={study.best_value:.6f} params={study.best_params}")
+    best = study.best_trial
+    with open(f"{prefix}_best.json", "w") as f:
+        json.dump({"study_name": study_name, "storage": storage,
+                   "sampler": "grid" if exhaustive else "tpe", "best_value": best.value,
+                   "best_val_ndcg": best.user_attrs.get("ndcg"), "best_val_mse": best.user_attrs.get("mse"),
+                   "best_params": best.params, "emb_opt": args.emb_opt, **settings}, f, indent=2)
+
+    print(f"[grid_search] BEST for {args.model}/{args.dataset} ({args.selection}): "
+          f"value={best.value:.6f} params={best.params}")
 
 
 if __name__ == "__main__":

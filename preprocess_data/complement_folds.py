@@ -19,7 +19,7 @@ if REPO_ROOT not in sys.path:
     sys.path.append(REPO_ROOT)
 
 # Funções customizadas (Certifique-se de que os arquivos abaixo estão acessíveis)
-from add_eduardo.leave_one_out_cv import get_loocv_fold_normalized
+from leave_one_out_cv import get_loocv_fold_normalized
 from text_preprocess import build_doc, countNum
 from utils import get_count, now
 

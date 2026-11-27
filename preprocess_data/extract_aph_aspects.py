@@ -20,7 +20,9 @@ N_PROCESS = int(os.environ.get("APH_N_PROCESS", 8))
 
 
 def quadruples_path(dataset_name):
-    return os.path.join(REPO_ROOT, "dataset", f"{dataset_name}_data", "fold_0", "train", "aph_quadruples.csv")
+    sys.path.append(SCRIPT_DIR)
+    from splits_location import data_dir
+    return os.path.join(data_dir(dataset_name), "train", "aph_quadruples.csv")
 
 
 if __name__ == "__main__":
